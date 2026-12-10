@@ -46,6 +46,7 @@ type request struct {
 	Action   string `json:"action"`
 	ID       string `json:"id"`
 	Document string `json:"document"`
+	Direct   string `json:"direct,omitempty"`
 }
 
 type view struct {
@@ -165,7 +166,7 @@ func (a *admin) web(w http.ResponseWriter, r *http.Request) {
 		v.Token, err = a.settings(r, action)
 	default:
 		var u user
-		u, err = a.change(action, r.PostFormValue("id"), r.PostFormValue("document"))
+		u, err = a.change(action, r.PostFormValue("id"), r.PostFormValue("document"), r.PostFormValue("direct"))
 		if err == nil && (action == "create" || action == "link") {
 			v.Link, err = u.link()
 		}
@@ -240,7 +241,7 @@ func (a *admin) api(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "Некорректный JSON")
 		return
 	}
-	u, err := a.change(req.Action, req.ID, req.Document)
+	u, err := a.change(req.Action, req.ID, req.Document, req.Direct)
 	if err != nil {
 		jsonError(w, errorStatus(err), err.Error())
 		return

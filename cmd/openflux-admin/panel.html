@@ -47,6 +47,9 @@ small { display: block; margin-top: .35rem; }
 {{else}}<button name="action" value="enable">Включить</button>{{end}}
 </form>
 <form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="danger" name="action" value="delete">Удалить</button></form>
+<form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+<label>Резервный канал Direct<input name="direct" value="{{.Direct}}" placeholder="vpn.example.com:9443"></label>
+<button name="action" value="direct">Сохранить Direct</button></form>
 </div>
 {{else}}<p>Пользователей пока нет.</p>{{end}}
 <form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}">

@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -28,6 +29,7 @@ import (
 type user struct {
 	ID       string `json:"id"`
 	Document string `json:"document"`
+	Direct   string `json:"direct,omitempty"`
 	Secret   string `json:"secret"`
 	Enabled  bool   `json:"enabled"`
 }
@@ -92,9 +94,13 @@ func writeState(dir string, s state) error {
 }
 
 func (u user) link() (string, error) {
+	transports := []share.Transport{{Type: "yandex", URL: u.Document, Priority: 100}}
+	if u.Direct != "" {
+		transports = append(transports, share.Transport{Type: "direct", Dial: u.Direct, Priority: 1})
+	}
 	r := share.Make(share.Config{
 		Name: "OpenFlux " + u.ID, Negotiate: true, Secret: u.Secret, Context: u.Document,
-		Transports: []share.Transport{{Type: "yandex", URL: u.Document, Priority: 100}},
+		Transports: transports,
 	})
 	if r.Error != "" {
 		return "", errors.New(r.Error)
@@ -179,10 +185,17 @@ func (a *admin) start(u user) {
 		a.logger.Printf("exit %s: %v", u.ID, err)
 		return
 	}
-	cmd := exec.Command(a.binary,
-		"--role=exit", "--mode=l4", "--negotiate", "--transports=yandex:100",
-		"--url="+u.Document, "--session-context="+u.Document,
-		"--encryption-key-file=/dev/stdin", "--exit-block-file=/proc/self/fd/3")
+	args := []string{
+		"--role=exit", "--mode=l4", "--negotiate",
+		"--url=" + u.Document, "--session-context=" + u.Document,
+		"--encryption-key-file=/dev/stdin", "--exit-block-file=/proc/self/fd/3"}
+	if u.Direct == "" {
+		args = append(args, "--transports=yandex:100")
+	} else {
+		_, port, _ := net.SplitHostPort(u.Direct)
+		args = append(args, "--transports=yandex:100,direct:1", "--direct-listen=0.0.0.0:"+port)
+	}
+	cmd := exec.Command(a.binary, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	cmd.ExtraFiles = []*os.File{f}
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(s string) bool {
@@ -212,7 +225,7 @@ func token() string {
 	return hex.EncodeToString(b[:])
 }
 
-func (a *admin) change(action, id, document string) (user, error) {
+func (a *admin) change(action, id, document, direct string) (user, error) {
 	if !userID.MatchString(id) {
 		return user{}, errors.New("Укажите ID вида T00012")
 	}
@@ -251,6 +264,25 @@ func (a *admin) change(action, id, document string) (user, error) {
 				return user{}, errors.New("Пользователь отключён")
 			}
 			return u, nil
+		case "direct":
+			direct = strings.TrimSpace(direct)
+			if direct != "" {
+				host, port, err := net.SplitHostPort(direct)
+				n, numberErr := strconv.Atoi(port)
+				if err != nil || numberErr != nil || n <= 1024 || n > 65535 ||
+					(!domain.MatchString(strings.ToLower(host)) && net.ParseIP(host) == nil) {
+					return user{}, errors.New("Укажите адрес Direct в формате домен:порт")
+				}
+				port = strconv.Itoa(n)
+				direct = net.JoinHostPort(host, port)
+				for _, other := range next.Users {
+					_, otherPort, _ := net.SplitHostPort(other.Direct)
+					if other.ID != id && otherPort == port {
+						return user{}, errors.New("Этот порт Direct уже используется")
+					}
+				}
+			}
+			u.Direct = direct
 		case "enable", "disable":
 			u.Enabled = action == "enable"
 		case "delete":
@@ -269,7 +301,7 @@ func (a *admin) change(action, id, document string) (user, error) {
 		return user{}, errStorage
 	}
 	a.state = next
-	if !u.Enabled {
+	if !u.Enabled || action == "direct" {
 		a.stop(id)
 	}
 	a.reconcile()

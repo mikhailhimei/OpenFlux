@@ -1,0 +1,4 @@
+services:
+  admin:
+    ports:
+      - "${OPENFLUX_DIRECT_PORT:?Set OPENFLUX_DIRECT_PORT}:${OPENFLUX_DIRECT_PORT:?Set OPENFLUX_DIRECT_PORT}/tcp"
