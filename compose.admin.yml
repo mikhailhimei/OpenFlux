@@ -4,6 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile.admin
     environment:
+      OPENFLUX_PUBLIC_URL: ${OPENFLUX_PUBLIC_URL:-}
       OPENFLUX_ADMIN_PASSWORD: ${OPENFLUX_ADMIN_PASSWORD:?Set OPENFLUX_ADMIN_PASSWORD}
     ports:
       - "0.0.0.0:3000:3000"

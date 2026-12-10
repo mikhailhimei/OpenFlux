@@ -40,7 +40,7 @@ small { display: block; margin-top: .35rem; }
 <h2>Пользователи</h2>
 {{range .Users}}
 <div class="account row">
-<p><strong>{{.ID}}</strong><br>{{if .Enabled}}{{if .Running}}Процесс запущен{{else}}Ожидает запуска{{end}}{{else}}Отключён{{end}}</p>
+<p><strong>{{.ID}}</strong><br>{{if .Enabled}}{{if .Running}}Процесс запущен{{else}}{{if .Document}}Ожидает запуска{{else}}Ожидает документ{{end}}{{end}}{{else}}Отключён{{end}}</p>
 <form method="post" class="row"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="id" value="{{.ID}}">
 {{if .Enabled}}<button name="action" value="link">Ссылка</button><button name="action" value="disable">Выключить</button>
@@ -59,7 +59,7 @@ small { display: block; margin-top: .35rem; }
 {{else}}<p>Пользователей пока нет.</p>{{end}}
 <form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label>ID пользователя<input name="id" placeholder="T00012" required pattern="[A-Z][0-9]{1,15}" maxlength="16"></label>
-<label>Яндекс Документ<input type="url" name="document" placeholder="Использовать документ из настроек"></label>
+<label>Яндекс Документ<input type="url" name="document" placeholder="Можно добавить позже в NekoBox"></label>
 <button class="primary" name="action" value="create">Создать пользователя</button>
 </form>
 </section>

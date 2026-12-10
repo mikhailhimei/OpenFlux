@@ -33,6 +33,7 @@ var panel = template.Must(template.New("panel").Parse(panelHTML))
 type admin struct {
 	mu           sync.Mutex
 	dir, binary  string
+	publicURL    string
 	logger       *log.Logger
 	state        state
 	password     [32]byte
@@ -169,13 +170,16 @@ func (a *admin) web(w http.ResponseWriter, r *http.Request) {
 		var u user
 		u, err = a.change(action, r.PostFormValue("id"), r.PostFormValue("document"), r.PostFormValue("direct"), r.PostFormValue("carrier"))
 		if err == nil && (action == "create" || action == "link") {
-			v.Link, err = u.link()
+			v.Link, err = a.profileLink(u)
+			if err == nil && v.Link == "" {
+				v.Message = "Профиль ожидает документ. Для ссылки настройки укажите OPENFLUX_PUBLIC_URL."
+			}
 		}
 	}
 	if err != nil {
 		v.Message = err.Error()
 		w.WriteHeader(errorStatus(err))
-	} else if v.Token == "" && v.Link == "" {
+	} else if v.Token == "" && v.Link == "" && v.Message == "" {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
@@ -249,12 +253,15 @@ func (a *admin) api(w http.ResponseWriter, r *http.Request) {
 	}
 	response := map[string]any{"id": u.ID, "enabled": u.Enabled}
 	if req.Action == "create" || req.Action == "link" {
-		link, err := u.link()
+		link, err := a.profileLink(u)
 		if err != nil {
 			jsonError(w, http.StatusInternalServerError, "Не удалось создать ссылку")
 			return
 		}
-		response["url"] = link
+		if link != "" {
+			response["url"] = link
+		}
+		response["document_required"] = u.Document == ""
 	}
 	if req.Action == "create" {
 		w.WriteHeader(http.StatusCreated)
@@ -278,6 +285,7 @@ func (a *admin) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.web)
 	mux.HandleFunc("POST /{$}", a.web)
+	mux.HandleFunc("POST /api/setup/document", a.bindDocument)
 	mux.Handle("POST /api/users", http.NewCrossOriginProtection().Handler(http.HandlerFunc(a.api)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -295,6 +303,10 @@ func main() {
 	secure := flag.Bool("secure-cookie", false, "require HTTPS for admin session cookies")
 	flag.Parse()
 
+	publicURL, err := setupOrigin(os.Getenv("OPENFLUX_PUBLIC_URL"))
+	if err != nil {
+		log.Fatal(err)
+	}
 	pwd := os.Getenv("OPENFLUX_ADMIN_PASSWORD")
 	if len(pwd) < 12 {
 		log.Fatal("Set OPENFLUX_ADMIN_PASSWORD to at least 12 characters")
@@ -321,7 +333,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	a := &admin{dir: *dir, binary: core, logger: log.Default(), state: s,
+	a := &admin{dir: *dir, binary: core, publicURL: publicURL, logger: log.Default(), state: s,
 		password: tokenHash(pwd), secureCookie: *secure, sessions: make(map[string]time.Time),
 		workers: make(map[string]*worker)}
 	server := &http.Server{Addr: *addr, Handler: a.handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,

@@ -61,6 +61,24 @@ func documentURL(raw string) (string, error) {
 	return u.String(), nil
 }
 
+func availableDocument(s state, id, document string) (string, error) {
+	doc, err := documentURL(document)
+	if err != nil {
+		return "", err
+	}
+	parsed, _ := url.Parse(doc)
+	for _, other := range s.Users {
+		if other.ID == id || other.Document == "" {
+			continue
+		}
+		otherDoc, err := url.Parse(other.Document)
+		if err == nil && otherDoc.Path == parsed.Path {
+			return "", errors.New("Этот документ уже используется другим пользователем")
+		}
+	}
+	return doc, nil
+}
+
 func readState(dir string) (state, error) {
 	s := state{Users: make(map[string]user)}
 	b, err := os.ReadFile(filepath.Join(dir, "state.json"))
@@ -162,7 +180,7 @@ func (a *admin) stop(id string) {
 
 func (a *admin) reconcile() {
 	for id, u := range a.state.Users {
-		if !u.Enabled {
+		if !u.Enabled || u.Document == "" {
 			continue
 		}
 		if w := a.workers[id]; w != nil {
@@ -252,21 +270,18 @@ func (a *admin) change(action, id, document, direct, carrier string) (user, erro
 		if exists {
 			return user{}, errors.New("Пользователь уже существует")
 		}
+		u = user{ID: id, Secret: token(), Enabled: true}
 		if strings.TrimSpace(document) == "" {
-			document = next.Document
+			u.Carrier = "vyandex"
 		}
-		doc, err := documentURL(document)
-		if err != nil {
-			return user{}, err
-		}
-		parsed, _ := url.Parse(doc)
-		for _, other := range next.Users {
-			otherDoc, _ := url.Parse(other.Document)
-			if otherDoc.Path == parsed.Path {
-				return user{}, errors.New("Этот документ уже используется другим пользователем")
+		if strings.TrimSpace(document) != "" {
+			doc, err := availableDocument(next, id, document)
+			if err != nil {
+				return user{}, err
 			}
+			u.Document = doc
 		}
-		u = user{ID: id, Document: doc, Secret: token(), Enabled: true}
+
 	} else {
 		if !exists {
 			return user{}, errors.New("Пользователь не найден")
@@ -277,6 +292,15 @@ func (a *admin) change(action, id, document, direct, carrier string) (user, erro
 				return user{}, errors.New("Пользователь отключён")
 			}
 			return u, nil
+		case "document":
+			doc, err := availableDocument(next, id, document)
+			if err != nil {
+				return user{}, err
+			}
+			if u.Document != "" && u.Document != doc {
+				return user{}, errors.New("Документ уже привязан")
+			}
+			u.Document = doc
 		case "carrier":
 			if carrier != "vyandex" && carrier != "yandex" {
 				return user{}, errors.New("Выберите yandex или vyandex")
