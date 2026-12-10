@@ -31,3 +31,20 @@ func TestExitPolicy(t *testing.T) {
 		t.Fatal("invalid policy was accepted")
 	}
 }
+
+func TestOrderedExitPolicyKeepsBaseline(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "routing")
+	rules := "8.8.8.9/32\n+192.168.0.0/16\n+8.8.8.8/32\n-8.8.8.0/24"
+	if err := os.WriteFile(path, []byte(rules), 0600); err != nil {
+		t.Fatal(err)
+	}
+	allow, err := readExitPolicy(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ip, want := range map[string]bool{"192.168.1.1": false, "8.8.8.8": true, "8.8.8.9": false, "8.8.8.10": false, "1.1.1.1": true} {
+		if got := allow(netip.MustParseAddr(ip)); got != want {
+			t.Errorf("%s: got allow=%v, want %v", ip, got, want)
+		}
+	}
+}

@@ -16,7 +16,20 @@ func readExitPolicy(path string) (func(netip.Addr) bool, error) {
 		netip.MustParsePrefix("100.64.0.0/10"),
 		netip.MustParsePrefix("240.0.0.0/4"),
 	}
+	type rule struct {
+		prefix netip.Prefix
+		allow  bool
+	}
+	var ordered []rule
 	for _, entry := range strings.Fields(string(data)) {
+		if entry[0] == '+' || entry[0] == '-' {
+			prefix, err := netip.ParsePrefix(entry[1:])
+			if err != nil {
+				return nil, err
+			}
+			ordered = append(ordered, rule{prefix, entry[0] == '+'})
+			continue
+		}
 		prefix, err := netip.ParsePrefix(entry)
 		if err != nil {
 			return nil, err
@@ -30,6 +43,11 @@ func readExitPolicy(path string) (func(netip.Addr) bool, error) {
 		for _, prefix := range prefixes {
 			if prefix.Contains(addr) {
 				return false
+			}
+		}
+		for _, rule := range ordered {
+			if rule.prefix.Contains(addr) {
+				return rule.allow
 			}
 		}
 		return true

@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -56,6 +57,9 @@ type view struct {
 	CSRF                        string
 	Rules, Message, Link, Token string
 	Users                       []userView
+	Routing, Preview, CanApply  bool
+	RoutingJSON                 string
+	RoutingRows                 []routingRow
 }
 
 type userView struct {
@@ -66,6 +70,10 @@ type userView struct {
 func (a *admin) dashboard(w http.ResponseWriter, v view) {
 	if v.Authenticated {
 		v.Rules = a.state.Rules
+		if v.Routing && !v.Preview {
+			v.RoutingJSON = a.state.RoutingJSON
+			v.RoutingRows, _, _ = readRoutingJSON(v.RoutingJSON)
+		}
 		for _, u := range a.state.Users {
 			entry := userView{user: u}
 			if worker := a.workers[u.ID]; worker != nil {
@@ -86,9 +94,23 @@ func (a *admin) dashboard(w http.ResponseWriter, v view) {
 
 func (a *admin) web(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	routing := r.URL.Query().Get("tab") == "routing"
+	limit := int64(16 << 10)
+	if routing {
+		limit = 256 << 10
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if r.Method == http.MethodPost {
-		if err := r.ParseForm(); err != nil {
+		var err error
+		if routing && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+			err = r.ParseMultipartForm(limit)
+			if r.MultipartForm != nil {
+				defer r.MultipartForm.RemoveAll()
+			}
+		} else {
+			err = r.ParseForm()
+		}
+		if err != nil {
 			http.Error(w, "Некорректная форма", http.StatusBadRequest)
 			return
 		}
@@ -118,7 +140,7 @@ func (a *admin) web(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	hash := tokenHash("openflux form:" + formSecret)
-	v := view{Authenticated: auth, CSRF: hex.EncodeToString(hash[:])}
+	v := view{Authenticated: auth, Routing: routing, CSRF: hex.EncodeToString(hash[:])}
 	if r.Method == http.MethodGet {
 		a.dashboard(w, v)
 		return
@@ -164,6 +186,9 @@ func (a *admin) web(w http.ResponseWriter, r *http.Request) {
 		a.cookie(w, "", time.Unix(1, 0))
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
+	case "routing-preview", "routing-json":
+		v.Routing = true
+		err = a.routingImport(r, &v, action == "routing-json")
 	case "routing", "token":
 		v.Token, err = a.settings(r, action)
 	default:
@@ -180,7 +205,11 @@ func (a *admin) web(w http.ResponseWriter, r *http.Request) {
 		v.Message = err.Error()
 		w.WriteHeader(errorStatus(err))
 	} else if v.Token == "" && v.Link == "" && v.Message == "" {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		next := "/"
+		if v.Routing {
+			next = "/?tab=routing"
+		}
+		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
 	a.dashboard(w, v)
@@ -189,6 +218,53 @@ func (a *admin) web(w http.ResponseWriter, r *http.Request) {
 func (a *admin) cookie(w http.ResponseWriter, value string, expires time.Time) {
 	http.SetCookie(w, &http.Cookie{Name: "openflux_admin", Value: value, Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteStrictMode, Secure: a.secureCookie, Expires: expires})
+}
+
+func (a *admin) routingImport(r *http.Request, v *view, apply bool) error {
+	v.Preview = true
+	v.RoutingJSON = strings.TrimSpace(r.PostFormValue("routing_json"))
+	if r.MultipartForm != nil && len(r.MultipartForm.File["routing_file"]) > 0 {
+		file, _, err := r.FormFile("routing_file")
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		raw, err := io.ReadAll(file)
+		if err != nil {
+			return err
+		}
+		v.RoutingJSON = strings.TrimSpace(strings.TrimPrefix(string(raw), "\ufeff"))
+	}
+	rows, policy, err := readRoutingJSON(v.RoutingJSON)
+	if err != nil {
+		return err
+	}
+	v.RoutingRows = rows
+	if !apply {
+		v.CanApply = true
+		v.Message = "Предпросмотр. Действующие правила ещё не изменены."
+		return nil
+	}
+	next := a.state
+	next.RoutingJSON = v.RoutingJSON
+	next.RoutingPolicy = policy
+	if err := writeState(a.dir, next); err != nil {
+		a.logger.Print(err)
+		return errStorage
+	}
+	restart := !slices.Equal(a.state.RoutingPolicy, next.RoutingPolicy)
+	a.state = next
+	if restart {
+		a.restartWorkers()
+	}
+	return nil
+}
+
+func (a *admin) restartWorkers() {
+	for id := range a.workers {
+		a.stop(id)
+	}
+	a.reconcile()
 }
 
 func (a *admin) settings(r *http.Request, action string) (string, error) {
@@ -214,10 +290,7 @@ func (a *admin) settings(r *http.Request, action string) (string, error) {
 	}
 	a.state = next
 	if action == "routing" {
-		for id := range a.workers {
-			a.stop(id)
-		}
-		a.reconcile()
+		a.restartWorkers()
 	}
 	return value, nil
 }

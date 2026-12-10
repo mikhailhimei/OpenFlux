@@ -36,11 +36,13 @@ type user struct {
 }
 
 type state struct {
-	Document  string          `json:"document"`
-	TokenHash [32]byte        `json:"token_hash"`
-	Rules     string          `json:"rules"`
-	Prefixes  []string        `json:"prefixes"`
-	Users     map[string]user `json:"users"`
+	Document      string          `json:"document"`
+	TokenHash     [32]byte        `json:"token_hash"`
+	Rules         string          `json:"rules"`
+	RoutingJSON   string          `json:"routing_json,omitempty"`
+	RoutingPolicy []string        `json:"routing_policy,omitempty"`
+	Prefixes      []string        `json:"prefixes"`
+	Users         map[string]user `json:"users"`
 }
 
 var (
@@ -207,7 +209,7 @@ func (a *admin) start(u user) {
 		a.logger.Printf("exit %s: %v", u.ID, err)
 		return
 	}
-	if _, err = f.WriteString(strings.Join(a.state.Prefixes, "\n")); err != nil {
+	if _, err = f.WriteString(strings.Join(slices.Concat(a.state.Prefixes, a.state.RoutingPolicy), "\n")); err != nil {
 		a.logger.Printf("exit %s: %v", u.ID, err)
 		return
 	}

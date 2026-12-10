@@ -24,6 +24,9 @@ button { cursor: pointer; }
 .account form, .account p { margin: 0; }
 .account p { flex: 1 0 12rem; }
 small { display: block; margin-top: .35rem; }
+.tabs { display: flex; gap: .9rem; margin-top: 1rem; }
+.tabs a[aria-current] { font-weight: 700; }
+.rule-match { overflow-wrap: anywhere; }
 .secret { font-family: ui-monospace, monospace; }
 </style>
 </head>
@@ -34,6 +37,44 @@ small { display: block; margin-top: .35rem; }
 </header>
 {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
 {{if .Authenticated}}
+<nav class="tabs" aria-label="Разделы">
+<a href="/" {{if not .Routing}}aria-current="page"{{end}}>Пользователи</a>
+<a href="/?tab=routing" {{if .Routing}}aria-current="page"{{end}}>Роутинг</a>
+</nav>
+{{if .Routing}}
+<section>
+<h2>Импорт правил Xray</h2>
+<form method="post" action="/?tab=routing" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Файл JSON<input type="file" name="routing_file" accept=".json,application/json"></label>
+<label>Массив правил<textarea class="secret" name="routing_json" rows="8" placeholder="[]">{{.RoutingJSON}}</textarea></label>
+<button class="primary" name="action" value="routing-preview">Показать правила</button>
+</form>
+{{if .RoutingRows}}
+<ol>
+{{range .RoutingRows}}
+<li><strong>{{.Action}}</strong> · {{.Status}}<div class="rule-match">{{.Match}}</div></li>
+{{end}}
+</ol>
+{{end}}
+{{if .CanApply}}
+<form method="post" action="/?tab=routing" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<div hidden><textarea name="routing_json">{{.RoutingJSON}}</textarea></div>
+<button name="action" value="routing-json">Применить поддерживаемые правила</button>
+</form>
+{{end}}
+<small>Среди импортированных применимых правил действует первое совпадение. Базовая защита и ручные блокировки имеют приоритет. Для очистки импорта примените пустой массив [].</small>
+</section>
+<section>
+<h2>Ручные блокировки</h2>
+<form method="post" action="/?tab=routing"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Заблокированные назначения<textarea name="rules" rows="4" placeholder="example.com&#10;203.0.113.0/24">{{.Rules}}</textarea></label>
+<small>Домен, IPv4 или CIDR на строку. Домены преобразуются в IPv4 при сохранении. Применение правил перезапускает активные сессии.</small>
+<button name="action" value="routing">Применить правила</button>
+</form>
+</section>
+{{else}}
 {{if .Link}}<section><h2>Ссылка для импорта</h2><textarea class="secret" aria-label="Ссылка OpenFlux" readonly rows="3">{{.Link}}</textarea></section>{{end}}
 {{if .Token}}<section><h2>Новый API-токен</h2><input class="secret" aria-label="API-токен" readonly value="{{.Token}}"><small>Скопируйте токен. На странице он показывается один раз.</small></section>{{end}}
 <section>
@@ -64,20 +105,13 @@ small { display: block; margin-top: .35rem; }
 </form>
 </section>
 <section>
-<h2>Маршрутизация</h2>
-<form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}">
-<label>Заблокированные назначения<textarea name="rules" rows="4" placeholder="example.com&#10;203.0.113.0/24">{{.Rules}}</textarea></label>
-<small>Домен, IPv4 или CIDR на строку. Домены преобразуются в IPv4 при сохранении. Применение правил перезапускает активные сессии.</small>
-<button name="action" value="routing">Применить правила</button>
-</form>
-</section>
-<section>
 <h2>Настройки</h2>
 <form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <button name="action" value="token">Создать API-токен</button>
 <small>Новый токен заменяет предыдущий.</small>
 </form>
 </section>
+{{end}}
 {{else}}
 <section><h2>Вход</h2><form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label>Пароль<input type="password" name="password" autocomplete="current-password" required></label>
