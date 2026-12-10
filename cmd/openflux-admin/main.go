@@ -195,7 +195,7 @@ func (a *admin) web(w http.ResponseWriter, r *http.Request) {
 		var u user
 		u, err = a.change(action, r.PostFormValue("id"), r.PostFormValue("document"), r.PostFormValue("direct"), r.PostFormValue("carrier"))
 		if err == nil && (action == "create" || action == "link") {
-			v.Link, err = a.profileLink(u)
+			v.Link, err = a.profileLink(u, requestSetupOrigin(r, true))
 		}
 	}
 	if err != nil {
@@ -317,7 +317,7 @@ func (a *admin) api(w http.ResponseWriter, r *http.Request) {
 	}
 	response := map[string]any{"id": u.ID, "enabled": u.Enabled}
 	if req.Action == "create" || req.Action == "link" {
-		link, err := a.profileLink(u)
+		link, err := a.profileLink(u, requestSetupOrigin(r, false))
 		if err != nil {
 			jsonError(w, http.StatusInternalServerError, "Не удалось создать ссылку")
 			return

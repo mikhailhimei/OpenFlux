@@ -23,7 +23,7 @@ func TestManagedDocumentBinding(t *testing.T) {
 	if err != nil || u.Document != "" || len(a.workers) != 0 {
 		t.Fatalf("expected pending profile, got doc=%q err=%v", u.Document, err)
 	}
-	link, err := a.profileLink(u)
+	link, err := a.profileLink(u, "")
 	if err != nil || !strings.HasPrefix(link, "openflux://setup/") {
 		t.Fatalf("expected setup link, error=%v", err)
 	}
@@ -36,7 +36,7 @@ func TestManagedDocumentBinding(t *testing.T) {
 		t.Fatal("origin unexpectedly present")
 	}
 	a.publicURL = "https://admin.example"
-	withOrigin, err := a.profileLink(u)
+	withOrigin, err := a.profileLink(u, "")
 	if err != nil || withOrigin == link {
 		t.Fatal("configured origin was not included")
 	}
@@ -72,5 +72,24 @@ func TestManagedDocumentBinding(t *testing.T) {
 	}
 	for id := range a.workers {
 		a.stop(id)
+	}
+}
+
+func TestRequestSetupOrigin(t *testing.T) {
+	r := httptest.NewRequest("POST", "http://admin:3000/", nil)
+	r.Header.Set("Origin", "https://vpn.example:8443")
+	if got := requestSetupOrigin(r, true); got != "https://vpn.example:8443" {
+		t.Fatal(got)
+	}
+	if got := requestSetupOrigin(r, false); got != "" {
+		t.Fatal(got)
+	}
+	r.Header.Set("Origin", "http://vpn.example")
+	if got := requestSetupOrigin(r, true); got != "" {
+		t.Fatal(got)
+	}
+	r = httptest.NewRequest("POST", "https://vpn.example/api/users", nil)
+	if got := requestSetupOrigin(r, false); got != "https://vpn.example" {
+		t.Fatal(got)
 	}
 }

@@ -32,13 +32,30 @@ func (u user) setupToken() string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-func (a *admin) profileLink(u user) (string, error) {
+// Browser forms are authenticated and CSRF-checked before they reach this
+// helper. Origin preserves the public URL even when a reverse proxy rewrites Host.
+func requestSetupOrigin(r *http.Request, browserForm bool) string {
+	if browserForm {
+		if origin, _ := setupOrigin(r.Header.Get("Origin")); origin != "" {
+			return origin
+		}
+	}
+	if r.TLS != nil {
+		origin, _ := setupOrigin("https://" + r.Host)
+		return origin
+	}
+	return ""
+}
+
+func (a *admin) profileLink(u user, inferredOrigin string) (string, error) {
 	if u.Document != "" {
 		return u.link()
 	}
 	payload := map[string]string{"id": u.ID, "token": u.setupToken()}
 	if a.publicURL != "" {
 		payload["origin"] = a.publicURL
+	} else if inferredOrigin != "" {
+		payload["origin"] = inferredOrigin
 	}
 	data, err := json.Marshal(payload)
 	if err != nil {
