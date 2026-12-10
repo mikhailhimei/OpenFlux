@@ -618,11 +618,15 @@ func (m *Manager) forwardAuth(name, url, html, reason string) {
 	body, _ := (&control.AuthRequiredPayload{Transport: name, URL: url, HTML: html, Reason: reason, Doc: m.entryURL(name)}).Encode()
 	if err := m.SendControl(control.SubtypeAuthRequired, body); err != nil {
 		// No client yet: let the transport's next report try again.
-		utils.Debugf("[MANAGER] forward AuthRequired (%s): %v", name, err)
+		if utils.Throttled("manager.auth-delivery."+name, time.Minute) {
+			utils.Infof("[CAPTCHA] %s: waiting for a connected client: %v", name, err)
+		}
 		m.mu.Lock()
 		delete(m.authSent, name)
 		m.mu.Unlock()
+		return
 	}
+	utils.Infof("[CAPTCHA] %s: verification request queued for client", name)
 }
 
 // SetRemoteAuthNotifier installs the callback for AuthRequired reports from
