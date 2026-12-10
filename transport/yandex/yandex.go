@@ -309,6 +309,9 @@ func (t *YandexDocsTransport) connectToDoc(attempt int) {
 				if errors.Is(err, ErrLoginRequired) {
 					reason = "login"
 				}
+				if utils.Throttled("ydocs.auth", time.Minute) {
+					utils.Infof("[YDOCS] cannot open the document: %v", err)
+				}
 				if t.errNotifier != nil {
 					t.errNotifier(err, "yandex", t.url, "", reason)
 				}
@@ -344,6 +347,9 @@ func (t *YandexDocsTransport) connectToDoc(attempt int) {
 				status = resp.StatusCode
 			}
 			utils.Debugf("[YDOCS] WebSocket dial failed (http %d): %v", status, err)
+			if utils.Throttled("ydocs.websocket", time.Minute) {
+				utils.Infof("[YDOCS] document WebSocket connection failed (HTTP %d); retrying", status)
+			}
 			t.scheduleReconnect(attempt)
 			return
 		}

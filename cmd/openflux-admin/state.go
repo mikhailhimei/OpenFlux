@@ -189,15 +189,20 @@ func (a *admin) start(u user) {
 		return strings.HasPrefix(s, "OPENFLUX_ADMIN_PASSWORD=")
 	})
 	cmd.Stdin = strings.NewReader(u.Secret)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
 		a.logger.Printf("exit %s: %v", u.ID, err)
 		return
 	}
 	w := &worker{cmd: cmd, done: make(chan struct{})}
 	a.workers[u.ID] = w
+	a.logger.Printf("exit %s: started (pid %d)", u.ID, cmd.Process.Pid)
 	go func() {
 		defer close(w.done)
-		_ = cmd.Wait()
+		if err := cmd.Wait(); err != nil && cmd.ProcessState.ExitCode() >= 0 {
+			a.logger.Printf("exit %s: %v", u.ID, err)
+		}
 	}()
 }
 
