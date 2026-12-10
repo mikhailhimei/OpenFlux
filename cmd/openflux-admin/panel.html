@@ -50,6 +50,11 @@ small { display: block; margin-top: .35rem; }
 <form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
 <label>Резервный канал Direct<input name="direct" value="{{.Direct}}" placeholder="vpn.example.com:9443"></label>
 <button name="action" value="direct">Сохранить Direct</button></form>
+<form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+<label>Транспорт Яндекса<select name="carrier">
+<option value="yandex" {{if ne .Carrier "vyandex"}}selected{{end}}>yandex</option>
+<option value="vyandex" {{if eq .Carrier "vyandex"}}selected{{end}}>vyandex (как CLI, без Direct)</option>
+</select></label><button name="action" value="carrier">Сохранить транспорт</button></form>
 </div>
 {{else}}<p>Пользователей пока нет.</p>{{end}}
 <form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}">

@@ -30,6 +30,7 @@ type user struct {
 	ID       string `json:"id"`
 	Document string `json:"document"`
 	Direct   string `json:"direct,omitempty"`
+	Carrier  string `json:"carrier,omitempty"`
 	Secret   string `json:"secret"`
 	Enabled  bool   `json:"enabled"`
 }
@@ -93,13 +94,20 @@ func writeState(dir string, s state) error {
 	return os.Rename(f.Name(), filepath.Join(dir, "state.json"))
 }
 
+func (u user) carrier() string {
+	if u.Carrier == "vyandex" {
+		return "vyandex"
+	}
+	return "yandex"
+}
+
 func (u user) link() (string, error) {
-	transports := []share.Transport{{Type: "yandex", URL: u.Document, Priority: 100}}
+	transports := []share.Transport{{Type: u.carrier(), URL: u.Document, Priority: 100}}
 	if u.Direct != "" {
 		transports = append(transports, share.Transport{Type: "direct", Dial: u.Direct, Priority: 1})
 	}
 	r := share.Make(share.Config{
-		Name: "OpenFlux " + u.ID, Negotiate: true, Secret: u.Secret, Context: u.Document,
+		Name: "OpenFlux " + u.ID, Negotiate: u.carrier() != "vyandex" || u.Direct != "", Secret: u.Secret, Context: u.Document,
 		Transports: transports,
 	})
 	if r.Error != "" {
@@ -189,14 +197,16 @@ func (a *admin) start(u user) {
 	cookiePath := filepath.Join(a.dir, "cookies-"+u.ID+"-"+hex.EncodeToString(cookieHash[:12])+".json")
 	args := []string{
 		"--cookie-store=" + cookiePath,
-		"--role=exit", "--mode=l4", "--negotiate",
+		"--role=exit", "--mode=l4", "--transport=" + u.carrier(),
 		"--url=" + u.Document, "--session-context=" + u.Document,
 		"--encryption-key-file=/dev/stdin", "--exit-block-file=/proc/self/fd/3"}
-	if u.Direct == "" {
-		args = append(args, "--transports=yandex:100")
-	} else {
+	switch {
+	case u.Direct != "":
 		_, port, _ := net.SplitHostPort(u.Direct)
-		args = append(args, "--transports=yandex:100,direct:1", "--direct-listen=0.0.0.0:"+port)
+		args = append(args, "--negotiate", "--transports="+u.carrier()+":100,direct:1",
+			"--"+u.carrier()+"-url="+u.Document, "--direct-listen=0.0.0.0:"+port)
+	case u.carrier() == "yandex":
+		args = append(args, "--negotiate", "--transports=yandex:100")
 	}
 	cmd := exec.Command(a.binary, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
@@ -228,7 +238,7 @@ func token() string {
 	return hex.EncodeToString(b[:])
 }
 
-func (a *admin) change(action, id, document, direct string) (user, error) {
+func (a *admin) change(action, id, document, direct, carrier string) (user, error) {
 	if !userID.MatchString(id) {
 		return user{}, errors.New("Укажите ID вида T00012")
 	}
@@ -267,6 +277,14 @@ func (a *admin) change(action, id, document, direct string) (user, error) {
 				return user{}, errors.New("Пользователь отключён")
 			}
 			return u, nil
+		case "carrier":
+			if carrier != "vyandex" && carrier != "yandex" {
+				return user{}, errors.New("Выберите yandex или vyandex")
+			}
+			u.Carrier = carrier
+			if carrier == "vyandex" {
+				u.Direct = ""
+			}
 		case "direct":
 			direct = strings.TrimSpace(direct)
 			if direct != "" {
@@ -304,7 +322,7 @@ func (a *admin) change(action, id, document, direct string) (user, error) {
 		return user{}, errStorage
 	}
 	a.state = next
-	if !u.Enabled || action == "direct" {
+	if !u.Enabled || (action == "direct" || action == "carrier") {
 		a.stop(id)
 	}
 	a.reconcile()
