@@ -185,7 +185,10 @@ func (a *admin) start(u user) {
 		a.logger.Printf("exit %s: %v", u.ID, err)
 		return
 	}
+	cookieHash := tokenHash(u.Secret)
+	cookiePath := filepath.Join(a.dir, "cookies-"+u.ID+"-"+hex.EncodeToString(cookieHash[:12])+".json")
 	args := []string{
+		"--cookie-store=" + cookiePath,
 		"--role=exit", "--mode=l4", "--negotiate",
 		"--url=" + u.Document, "--session-context=" + u.Document,
 		"--encryption-key-file=/dev/stdin", "--exit-block-file=/proc/self/fd/3"}
