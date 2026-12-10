@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/subtle"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -49,6 +50,7 @@ type request struct {
 
 type view struct {
 	Authenticated                         bool
+	CSRF                                  string
 	Document, Rules, Message, Link, Token string
 	Users                                 []userView
 }
@@ -97,9 +99,29 @@ func (a *admin) web(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	auth := a.sessions[session].After(now)
-	v := view{Authenticated: auth}
+	// Bind authenticated forms to the session and the login form to a
+	// short-lived browser cookie. The proxy can rewrite Host independently.
+	formSecret := session
+	if !auth {
+		formSecret = ""
+		if c, err := r.Cookie("openflux_login"); err == nil && len(c.Value) == 64 {
+			formSecret = c.Value
+		}
+		if formSecret == "" && r.Method == http.MethodGet {
+			formSecret = token()
+			http.SetCookie(w, &http.Cookie{Name: "openflux_login", Value: formSecret,
+				Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
+				Secure: a.secureCookie, MaxAge: 600})
+		}
+	}
+	hash := tokenHash("openflux form:" + formSecret)
+	v := view{Authenticated: auth, CSRF: hex.EncodeToString(hash[:])}
 	if r.Method == http.MethodGet {
 		a.dashboard(w, v)
+		return
+	}
+	if formSecret == "" || subtle.ConstantTimeCompare([]byte(v.CSRF), []byte(r.PostFormValue("csrf"))) != 1 {
+		http.Error(w, "Обновите страницу и отправьте форму снова", http.StatusForbidden)
 		return
 	}
 	action := r.PostFormValue("action")
@@ -254,14 +276,13 @@ func (a *admin) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.web)
 	mux.HandleFunc("POST /{$}", a.web)
-	mux.HandleFunc("POST /api/users", a.api)
-	protected := http.NewCrossOriginProtection().Handler(mux)
+	mux.Handle("POST /api/users", http.NewCrossOriginProtection().Handler(http.HandlerFunc(a.api)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		protected.ServeHTTP(w, r)
+		mux.ServeHTTP(w, r)
 	})
 }
 

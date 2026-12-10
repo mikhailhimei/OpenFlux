@@ -30,7 +30,7 @@ small { display: block; margin-top: .35rem; }
 <body>
 <header>
 <h1>OpenFlux</h1>
-{{if .Authenticated}}<form method="post"><button name="action" value="logout">Выйти</button></form>{{end}}
+{{if .Authenticated}}<form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button name="action" value="logout">Выйти</button></form>{{end}}
 </header>
 {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
 {{if .Authenticated}}
@@ -41,15 +41,15 @@ small { display: block; margin-top: .35rem; }
 {{range .Users}}
 <div class="account row">
 <p><strong>{{.ID}}</strong><br>{{if .Enabled}}{{if .Running}}Процесс запущен{{else}}Ожидает запуска{{end}}{{else}}Отключён{{end}}</p>
-<form method="post" class="row">
+<form method="post" class="row"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="id" value="{{.ID}}">
 {{if .Enabled}}<button name="action" value="link">Ссылка</button><button name="action" value="disable">Выключить</button>
 {{else}}<button name="action" value="enable">Включить</button>{{end}}
 </form>
-<form method="post"><input type="hidden" name="id" value="{{.ID}}"><button class="danger" name="action" value="delete">Удалить</button></form>
+<form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="danger" name="action" value="delete">Удалить</button></form>
 </div>
 {{else}}<p>Пользователей пока нет.</p>{{end}}
-<form method="post">
+<form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label>ID пользователя<input name="id" placeholder="T00012" required pattern="[A-Z][0-9]{1,15}" maxlength="16"></label>
 <label>Яндекс Документ<input type="url" name="document" placeholder="Использовать документ из настроек"></label>
 <button class="primary" name="action" value="create">Создать пользователя</button>
@@ -57,7 +57,7 @@ small { display: block; margin-top: .35rem; }
 </section>
 <section>
 <h2>Маршрутизация</h2>
-<form method="post">
+<form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label>Заблокированные назначения<textarea name="rules" rows="4" placeholder="example.com&#10;203.0.113.0/24">{{.Rules}}</textarea></label>
 <small>Домен, IPv4 или CIDR на строку. Домены преобразуются в IPv4 при сохранении. Применение правил перезапускает активные сессии.</small>
 <button name="action" value="routing">Применить правила</button>
@@ -65,19 +65,19 @@ small { display: block; margin-top: .35rem; }
 </section>
 <section>
 <h2>Настройки</h2>
-<form method="post">
+<form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label>Яндекс Документ по умолчанию<input type="url" name="document" value="{{.Document}}" placeholder="https://docs.yandex.ru/edit/d/…"></label>
 <small>Для каждой exit-сессии нужен отдельный документ. Настройка используется при создании пользователя.</small>
 <button name="action" value="settings">Сохранить документ</button>
 </form>
 <hr>
-<form method="post">
+<form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <button name="action" value="token">Создать API-токен</button>
 <small>Новый токен заменяет предыдущий.</small>
 </form>
 </section>
 {{else}}
-<section><h2>Вход</h2><form method="post">
+<section><h2>Вход</h2><form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label>Пароль<input type="password" name="password" autocomplete="current-password" required></label>
 <button class="primary" name="action" value="login">Войти</button>
 </form></section>
