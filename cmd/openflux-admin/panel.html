@@ -74,12 +74,6 @@ small { display: block; margin-top: .35rem; }
 <section>
 <h2>Настройки</h2>
 <form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}">
-<label>Яндекс Документ по умолчанию<input type="url" name="document" value="{{.Document}}" placeholder="https://docs.yandex.ru/edit/d/…"></label>
-<small>Для каждой exit-сессии нужен отдельный документ. Настройка используется при создании пользователя.</small>
-<button name="action" value="settings">Сохранить документ</button>
-</form>
-<hr>
-<form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <button name="action" value="token">Создать API-токен</button>
 <small>Новый токен заменяет предыдущий.</small>
 </form>

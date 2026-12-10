@@ -52,10 +52,10 @@ type request struct {
 }
 
 type view struct {
-	Authenticated                         bool
-	CSRF                                  string
-	Document, Rules, Message, Link, Token string
-	Users                                 []userView
+	Authenticated               bool
+	CSRF                        string
+	Rules, Message, Link, Token string
+	Users                       []userView
 }
 
 type userView struct {
@@ -65,7 +65,7 @@ type userView struct {
 
 func (a *admin) dashboard(w http.ResponseWriter, v view) {
 	if v.Authenticated {
-		v.Document, v.Rules = a.state.Document, a.state.Rules
+		v.Rules = a.state.Rules
 		for _, u := range a.state.Users {
 			entry := userView{user: u}
 			if worker := a.workers[u.ID]; worker != nil {
@@ -164,7 +164,7 @@ func (a *admin) web(w http.ResponseWriter, r *http.Request) {
 		a.cookie(w, "", time.Unix(1, 0))
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
-	case "settings", "routing", "token":
+	case "routing", "token":
 		v.Token, err = a.settings(r, action)
 	default:
 		var u user
@@ -196,12 +196,6 @@ func (a *admin) settings(r *http.Request, action string) (string, error) {
 	var value string
 	var err error
 	switch action {
-	case "settings":
-		input := strings.TrimSpace(r.PostFormValue("document"))
-		next.Document = ""
-		if input != "" {
-			next.Document, err = documentURL(input)
-		}
 	case "routing":
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
