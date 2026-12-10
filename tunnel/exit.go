@@ -26,7 +26,7 @@ func NewExitNode(trans transport.Transport, mode string) (ExitNode, error) {
 		return node, nil
 	case "l4", "proxy", "":
 		// "proxy" is a deprecated alias kept for one release.
-		return newProxyExit(trans), nil
+		return NewFilteredL4Exit(trans, nil), nil
 	default:
 		return nil, fmt.Errorf("unknown exit mode %q (want l3|l4)", mode)
 	}

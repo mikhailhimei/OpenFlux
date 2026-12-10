@@ -27,3 +27,6 @@ README.ru.md
 *.pcap
 *.pcapng
 capture.txt
+
+# Admin state contains client secrets.
+admin-data/

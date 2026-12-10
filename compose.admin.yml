@@ -1,0 +1,19 @@
+services:
+  admin:
+    build:
+      context: .
+      dockerfile: Dockerfile.admin
+    environment:
+      OPENFLUX_ADMIN_PASSWORD: ${OPENFLUX_ADMIN_PASSWORD:?Set OPENFLUX_ADMIN_PASSWORD}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - openflux-admin:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  openflux-admin:

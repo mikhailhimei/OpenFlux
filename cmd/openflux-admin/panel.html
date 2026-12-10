@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenFlux</title>
+<style>
+:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; --accent: #2458db; --border: #8791a369; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 58rem; padding: 1.5rem; }
+header, .row { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+header { justify-content: space-between; }
+h1 { margin: 0; font-size: 1.65rem; }
+h2 { margin: 0 0 .85rem; font-size: 1.15rem; }
+section { margin-top: 1rem; padding: 1.1rem; border: 1px solid var(--border); border-radius: .8rem; }
+label { display: block; margin-bottom: .65rem; }
+input, textarea, button { font: inherit; padding: .48rem .7rem; border: 1px solid var(--border); border-radius: .4rem; }
+input, textarea { display: block; width: 100%; margin-top: .3rem; }
+textarea { resize: vertical; }
+button { cursor: pointer; }
+.primary { background: var(--accent); color: white; border-color: var(--accent); }
+.danger { color: #db4e4e; }
+.account { padding: .8rem 0; border-top: 1px solid var(--border); }
+.account form, .account p { margin: 0; }
+.account p { flex: 1 0 12rem; }
+small { display: block; margin-top: .35rem; }
+.secret { font-family: ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<header>
+<h1>OpenFlux</h1>
+{{if .Authenticated}}<form method="post"><button name="action" value="logout">Выйти</button></form>{{end}}
+</header>
+{{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+{{if .Authenticated}}
+{{if .Link}}<section><h2>Ссылка для импорта</h2><textarea class="secret" aria-label="Ссылка OpenFlux" readonly rows="3">{{.Link}}</textarea></section>{{end}}
+{{if .Token}}<section><h2>Новый API-токен</h2><input class="secret" aria-label="API-токен" readonly value="{{.Token}}"><small>Скопируйте токен. На странице он показывается один раз.</small></section>{{end}}
+<section>
+<h2>Пользователи</h2>
+{{range .Users}}
+<div class="account row">
+<p><strong>{{.ID}}</strong><br>{{if .Enabled}}{{if .Running}}Процесс запущен{{else}}Ожидает запуска{{end}}{{else}}Отключён{{end}}</p>
+<form method="post" class="row">
+<input type="hidden" name="id" value="{{.ID}}">
+{{if .Enabled}}<button name="action" value="link">Ссылка</button><button name="action" value="disable">Выключить</button>
+{{else}}<button name="action" value="enable">Включить</button>{{end}}
+</form>
+<form method="post"><input type="hidden" name="id" value="{{.ID}}"><button class="danger" name="action" value="delete">Удалить</button></form>
+</div>
+{{else}}<p>Пользователей пока нет.</p>{{end}}
+<form method="post">
+<label>ID пользователя<input name="id" placeholder="T00012" required pattern="[A-Z][0-9]{1,15}" maxlength="16"></label>
+<label>Яндекс Документ<input type="url" name="document" placeholder="Использовать документ из настроек"></label>
+<button class="primary" name="action" value="create">Создать пользователя</button>
+</form>
+</section>
+<section>
+<h2>Маршрутизация</h2>
+<form method="post">
+<label>Заблокированные назначения<textarea name="rules" rows="4" placeholder="example.com&#10;203.0.113.0/24">{{.Rules}}</textarea></label>
+<small>Домен, IPv4 или CIDR на строку. Домены преобразуются в IPv4 при сохранении. Применение правил перезапускает активные сессии.</small>
+<button name="action" value="routing">Применить правила</button>
+</form>
+</section>
+<section>
+<h2>Настройки</h2>
+<form method="post">
+<label>Яндекс Документ по умолчанию<input type="url" name="document" value="{{.Document}}" placeholder="https://docs.yandex.ru/edit/d/…"></label>
+<small>Для каждой exit-сессии нужен отдельный документ. Настройка используется при создании пользователя.</small>
+<button name="action" value="settings">Сохранить документ</button>
+</form>
+<hr>
+<form method="post">
+<button name="action" value="token">Создать API-токен</button>
+<small>Новый токен заменяет предыдущий.</small>
+</form>
+</section>
+{{else}}
+<section><h2>Вход</h2><form method="post">
+<label>Пароль<input type="password" name="password" autocomplete="current-password" required></label>
+<button class="primary" name="action" value="login">Войти</button>
+</form></section>
+{{end}}
+</body>
+</html>

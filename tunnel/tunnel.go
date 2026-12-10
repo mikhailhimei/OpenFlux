@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"strconv"
 	"sync"
@@ -55,16 +56,17 @@ func ParseExitMode(s string) (ExitMode, error) {
 }
 
 type TCPTunnel struct {
-	gvisorStack *stack.Stack
-	tunnelEP    *TunnelLinkEndpoint
-	transport   transport.Transport
-	isExitNode  bool
-	exitMode    ExitMode
-	startTime   time.Time
-	packetCount atomic.Uint64
-	stopOnce    sync.Once
-	stopCh      chan struct{}
-	udpFlows    atomic.Int32
+	gvisorStack      *stack.Stack
+	tunnelEP         *TunnelLinkEndpoint
+	transport        transport.Transport
+	isExitNode       bool
+	exitMode         ExitMode
+	startTime        time.Time
+	packetCount      atomic.Uint64
+	stopOnce         sync.Once
+	stopCh           chan struct{}
+	udpFlows         atomic.Int32
+	allowDestination func(netip.Addr) bool
 }
 
 var (
@@ -123,12 +125,17 @@ func NewTCPTunnel(trans transport.Transport, isExitNode bool) *TCPTunnel {
 }
 
 func NewTCPTunnelMode(trans transport.Transport, isExitNode bool, mode ExitMode) *TCPTunnel {
+	return newTCPTunnel(trans, isExitNode, mode, nil)
+}
+
+func newTCPTunnel(trans transport.Transport, isExitNode bool, mode ExitMode, allow func(netip.Addr) bool) *TCPTunnel {
 	t := &TCPTunnel{
-		transport:  trans,
-		isExitNode: isExitNode,
-		exitMode:   mode,
-		startTime:  time.Now(),
-		stopCh:     make(chan struct{}),
+		allowDestination: allow,
+		transport:        trans,
+		isExitNode:       isExitNode,
+		exitMode:         mode,
+		startTime:        time.Now(),
+		stopCh:           make(chan struct{}),
 	}
 
 	utils.Debugf("[TUNNEL] Net stack init...")
@@ -196,9 +203,20 @@ func (t *TCPTunnel) setupExitNodeProxy(tunnelNIC tcpip.NICID) {
 	t.gvisorStack.SetTransportProtocolHandler(udp.ProtocolNumber, udpFwd.HandlePacket)
 }
 
+func (t *TCPTunnel) destinationAllowed(address tcpip.Address) bool {
+	if t.allowDestination == nil {
+		return true
+	}
+	ip, ok := netip.AddrFromSlice(address.AsSlice())
+	return ok && t.allowDestination(ip.Unmap())
+}
+
 const udpIdleTimeout = 2 * time.Minute
 
 func (t *TCPTunnel) handleExitUDP(r *udp.ForwarderRequest) bool {
+	if !t.destinationAllowed(r.ID().LocalAddress) {
+		return true
+	}
 	if t.udpFlows.Add(1) > 256 {
 		t.udpFlows.Add(-1)
 		return true
@@ -260,6 +278,10 @@ func (t *TCPTunnel) handleExitUDP(r *udp.ForwarderRequest) bool {
 
 func (t *TCPTunnel) handleExitTCP(r *tcp.ForwarderRequest) {
 	id := r.ID()
+	if !t.destinationAllowed(id.LocalAddress) {
+		r.Complete(true)
+		return
+	}
 	dest := net.JoinHostPort(id.LocalAddress.String(), strconv.Itoa(int(id.LocalPort)))
 
 	var wq waiter.Queue

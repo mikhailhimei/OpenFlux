@@ -634,3 +634,7 @@ URL = YOUR_YANDEX_DOC_URL
 GNU General Public License v3.0 or later. Полный текст - в файле LICENSE.
 
 Лицензии третьих сторон - в файле [NOTICE](NOTICE).
+
+## Панель управления
+
+[Админка OpenFlux](docs/ADMIN.ru.md) поддерживает запуск в Docker, управление пользователями через API и правила исходящего трафика.

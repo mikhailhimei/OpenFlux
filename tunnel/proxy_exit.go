@@ -1,20 +1,26 @@
 package tunnel
 
-import "github.com/p1neappleXpress/OpenFlux/transport"
+import (
+	"net/netip"
+
+	"github.com/p1neappleXpress/OpenFlux/transport"
+)
 
 type proxyExit struct {
 	trans transport.Transport
 	tun   *TCPTunnel
+	allow func(netip.Addr) bool
 }
 
-func newProxyExit(trans transport.Transport) *proxyExit {
-	return &proxyExit{trans: trans}
+// NewFilteredL4Exit applies allow before opening an outbound TCP or UDP socket.
+func NewFilteredL4Exit(trans transport.Transport, allow func(netip.Addr) bool) ExitNode {
+	return &proxyExit{trans: trans, allow: allow}
 }
 
 func (p *proxyExit) Mode() string { return "proxy" }
 
 func (p *proxyExit) Start() error {
-	p.tun = NewTCPTunnelMode(p.trans, true, ExitModeL4)
+	p.tun = newTCPTunnel(p.trans, true, ExitModeL4, p.allow)
 	return nil
 }
 

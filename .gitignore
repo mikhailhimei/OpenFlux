@@ -71,3 +71,5 @@ phpbox_bundle/
 /probe_*.php
 /stress-out/
 /stresstest/
+
+/admin-data/

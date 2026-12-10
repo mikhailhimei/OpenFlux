@@ -281,6 +281,7 @@ func main() {
 	encryptionKeyFile := flag.String("encryption-key-file", "",
 		"Optional: encrypt the transport with AES-256-GCM using a shared secret read from this file. "+
 			"Both peers must use the same secret; unset means unencrypted, unchanged behavior")
+	exitBlockFile := flag.String("exit-block-file", "", "L4 exit: restrict egress to public addresses and deny IP prefixes listed in this file")
 	sessionContextFlag := flag.String("session-context", "",
 		"Explicit KDF context for --encryption-key-file. Both peers must use the same value. "+
 			"Default: derived from the document URL (--url, any --<type>-url, or [Transport] URL "+
@@ -1171,7 +1172,7 @@ DEPRECATED (removed in v2)
 		if printLink != nil {
 			printLink()
 		}
-		runExit(trans, exitMode)
+		runExit(trans, exitMode, *exitBlockFile)
 	case roleClient:
 		runClient(trans, *inbound, *socksAddr, *httpProxyAddr, exitMode)
 	default:
@@ -1214,13 +1215,26 @@ func ipcStatusLoop(srv *ipc.Server, src statusSource, active func() string, acti
 	}
 }
 
-func runExit(trans transport.Transport, exitMode tunnel.ExitMode) {
+func runExit(trans transport.Transport, exitMode tunnel.ExitMode, blockFile string) {
 	if exitMode == tunnel.ExitModeL3 {
 		if err := tunnel.SetLocalIP(localIP); err != nil {
 			log.Fatalf("--local-ip: %v", err)
 		}
 	}
-	ex, err := tunnel.NewExitNode(trans, exitMode.String())
+	var ex tunnel.ExitNode
+	var err error
+	if blockFile != "" {
+		if exitMode != tunnel.ExitModeL4 {
+			log.Fatal("--exit-block-file requires --mode=l4")
+		}
+		allow, policyErr := readExitPolicy(blockFile)
+		if policyErr != nil {
+			log.Fatalf("exit routing: %v", policyErr)
+		}
+		ex = tunnel.NewFilteredL4Exit(trans, allow)
+	} else {
+		ex, err = tunnel.NewExitNode(trans, exitMode.String())
+	}
 	if err != nil {
 		log.Fatalf("exit node: %v", err)
 	}
