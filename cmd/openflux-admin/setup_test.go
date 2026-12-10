@@ -16,7 +16,7 @@ import (
 )
 
 func TestManagedDocumentBinding(t *testing.T) {
-	a := &admin{dir: t.TempDir(), binary: "/bin/true", publicURL: "https://admin.example",
+	a := &admin{dir: t.TempDir(), binary: "/bin/true",
 		logger: log.New(io.Discard, "", 0), workers: make(map[string]*worker)}
 	a.state.Users = make(map[string]user)
 	u, err := a.change("create", "T00012", "", "", "")
@@ -32,6 +32,16 @@ func TestManagedDocumentBinding(t *testing.T) {
 	if err != nil || json.Unmarshal(raw, &invite) != nil {
 		t.Fatal("invalid invite")
 	}
+	if _, present := invite["origin"]; present {
+		t.Fatal("origin unexpectedly present")
+	}
+	a.publicURL = "https://admin.example"
+	withOrigin, err := a.profileLink(u)
+	if err != nil || withOrigin == link {
+		t.Fatal("configured origin was not included")
+	}
+	a.publicURL = ""
+
 	post := func(id, doc, token string) *httptest.ResponseRecorder {
 		t.Helper()
 		body, _ := json.Marshal(request{ID: id, Document: doc})

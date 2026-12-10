@@ -196,9 +196,6 @@ func (a *admin) web(w http.ResponseWriter, r *http.Request) {
 		u, err = a.change(action, r.PostFormValue("id"), r.PostFormValue("document"), r.PostFormValue("direct"), r.PostFormValue("carrier"))
 		if err == nil && (action == "create" || action == "link") {
 			v.Link, err = a.profileLink(u)
-			if err == nil && v.Link == "" {
-				v.Message = "Профиль ожидает документ. Для ссылки настройки укажите OPENFLUX_PUBLIC_URL."
-			}
 		}
 	}
 	if err != nil {
@@ -325,9 +322,7 @@ func (a *admin) api(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, http.StatusInternalServerError, "Не удалось создать ссылку")
 			return
 		}
-		if link != "" {
-			response["url"] = link
-		}
+		response["url"] = link
 		response["document_required"] = u.Document == ""
 	}
 	if req.Action == "create" {

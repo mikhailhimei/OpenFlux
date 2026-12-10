@@ -36,10 +36,11 @@ func (a *admin) profileLink(u user) (string, error) {
 	if u.Document != "" {
 		return u.link()
 	}
-	if a.publicURL == "" {
-		return "", nil
+	payload := map[string]string{"id": u.ID, "token": u.setupToken()}
+	if a.publicURL != "" {
+		payload["origin"] = a.publicURL
 	}
-	data, err := json.Marshal(map[string]string{"origin": a.publicURL, "id": u.ID, "token": u.setupToken()})
+	data, err := json.Marshal(payload)
 	if err != nil {
 		return "", err
 	}
@@ -56,7 +57,7 @@ func (a *admin) bindDocument(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	u, ok := a.state.Users[req.ID]
-	if a.publicURL == "" || !ok || !u.Enabled ||
+	if !ok || !u.Enabled ||
 		!hmac.Equal([]byte(r.Header.Get("Authorization")), []byte("Bearer "+u.setupToken())) {
 		jsonError(w, http.StatusUnauthorized, "Ссылка настройки недействительна")
 		return
